@@ -7,8 +7,7 @@ import {
   writeFile,
   readdir,
 } from "node:fs/promises";
-import { createRequire } from "node:module";
-const require = createRequire(import.meta.url);
+import { execFileSync } from "node:child_process";
 const base = {
   platform: "node",
   target: "node22",
@@ -30,22 +29,8 @@ if (process.argv[2] === "backend") {
         "backend/lib/" + (name === "index.d.ts" ? "parser.d.ts" : name),
       );
 } else {
-  const dest = "dist/ledgerlens-skill";
+  const dest = "skill";
   await mkdir(dest + "/scripts", { recursive: true });
-  for (const name of [
-    "SKILL.md",
-    "references/supported-formats.md",
-    "references/transaction-schema.md",
-    "references/validation-rules.md",
-    "references/confidence-scoring.md",
-    "examples/statement.txt",
-    "examples/statement.csv",
-  ]) {
-    await mkdir(dest + "/" + name.split("/").slice(0, -1).join("/"), {
-      recursive: true,
-    });
-    await copyFile("skill/" + name, dest + "/" + name);
-  }
   const skill = await readFile(dest + "/SKILL.md", "utf8");
   const frontmatter = parseYaml(skill.split(/^---\s*$/m)[1]);
   if (
@@ -54,24 +39,40 @@ if (process.argv[2] === "backend") {
     frontmatter.version !== "2.0.0"
   )
     throw Error("Invalid skill metadata");
-  for (const mode of ["parser", "analytics", "export"])
-    await build({
+  for (const mode of ["parser", "analytics", "export"]) {
+    const bundle = await build({
+      metafile: true,
       ...base,
       entryPoints: ["tools/cli.mjs"],
       outfile: dest + "/scripts/" + mode + ".cjs",
       define: { MODE: JSON.stringify(mode) },
       minifySyntax: false,
     });
-  const result = require("../packages/parser").parseStatement(
-    await readFile(dest + "/examples/statement.txt", "utf8"),
+    for (const output of Object.values(bundle.metafile.outputs)) {
+      for (const dependency of output.imports) {
+        if (!["node:fs", "node:util"].includes(dependency.path))
+          throw Error("Unexpected runtime dependency: " + dependency.path);
+      }
+    }
+  }
+  const result = execFileSync(
+    process.execPath,
+    [
+      "scripts/parser.cjs",
+      "--input",
+      "examples/sample.txt",
+      "--format",
+      "json",
+    ],
+    { cwd: dest, encoding: "utf8" },
   );
+  await writeFile(dest + "/examples/expected-output.json", result);
   await writeFile(
-    dest + "/examples/parsed-output.json",
-    JSON.stringify(result, null, 2) + "\n",
-  );
-  await writeFile(
-    dest + "/examples/report.md",
-    require("../packages/parser/dist/export").exportResult(result, "markdown") +
-      "\n",
+    dest + "/examples/sample-report.md",
+    execFileSync(
+      process.execPath,
+      ["scripts/export.cjs", "--stdin", "--format", "markdown"],
+      { cwd: dest, input: result, encoding: "utf8" },
+    ),
   );
 }

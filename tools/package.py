@@ -5,11 +5,12 @@ import tempfile
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-root = Path("dist/ledgerlens-skill")
-archive = root.parent / "ledgerlens-skill-v2.0.0.zip"
-allowed = {"SKILL.md", *("scripts/"+x+".cjs" for x in ("parser","analytics","export")),
+root = Path("skill")
+Path("dist").mkdir(exist_ok=True)
+archive = Path("dist") / "ledgerlens-skill-v2.0.0.zip"
+allowed = {"SKILL.md", "LISTING.md", *("scripts/"+x+".cjs" for x in ("parser","analytics","export")),
            *("references/"+x+".md" for x in ("supported-formats","validation-rules","confidence-scoring","transaction-schema")),
-           *("examples/"+x for x in ("statement.txt","statement.csv","parsed-output.json","report.md"))}
+           *("examples/"+x for x in ("statement.txt","statement.csv","sample.txt","sample.csv","expected-output.json","sample-report.md"))}
 actual = {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()}
 if actual != allowed:
     raise ValueError("Unexpected package manifest")

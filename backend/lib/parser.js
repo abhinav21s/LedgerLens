@@ -949,6 +949,7 @@ function analyze(transactions, bounds, incomplete, options) {
 }
 
 // packages/parser/src/index.ts
+var engineVersion = "2.0.0";
 var maxInput = 16 * 1024 * 1024;
 var bankNames = adapters.map((b) => b.name);
 function validate(o) {
@@ -1081,7 +1082,11 @@ function parseStatement(input, options = {}) {
   );
   const dates = transactions.flatMap((t) => t.transactionDate ? [t.transactionDate] : []).sort();
   const result = {
-    version: "2.0.0",
+    version: engineVersion,
+    engine: "LedgerLens",
+    engineVersion,
+    parsingStrategy: data.format,
+    transactionCount: transactions.length,
     metadata: {
       bank,
       currency: analysis.summaries.length === 1 ? analysis.summaries[0].currency : null,

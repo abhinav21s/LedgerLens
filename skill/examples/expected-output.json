@@ -1,0 +1,518 @@
+{
+  "version": "2.0.0",
+  "engine": "LedgerLens",
+  "engineVersion": "2.0.0",
+  "parsingStrategy": "TEXT",
+  "transactionCount": 7,
+  "metadata": {
+    "bank": null,
+    "currency": "INR",
+    "format": "TEXT",
+    "statementStart": "2026-12-18",
+    "statementEnd": "2026-12-19"
+  },
+  "transactions": [
+    {
+      "id": "txn-1",
+      "originalDate": "2026-12-18",
+      "transactionDate": "2026-12-18",
+      "valueDate": null,
+      "description": "SALARY",
+      "originalDescription": "SALARY",
+      "originalAmount": "3000.00",
+      "originalBalance": "4000.00",
+      "merchant": null,
+      "category": "Salary",
+      "categoryConfidence": "RULE_MATCH",
+      "paymentMethod": "UNKNOWN",
+      "referenceId": null,
+      "account": null,
+      "amount": "3000.00",
+      "balance": "4000.00",
+      "currency": "INR",
+      "type": "CREDIT",
+      "detectionMethod": "INDICATOR",
+      "duplicateStatus": "UNIQUE",
+      "duplicateGroup": null,
+      "confidence": {
+        "score": 100,
+        "level": "HIGH",
+        "reasons": [
+          "Valid transaction date",
+          "Valid amount",
+          "Direction from INDICATOR",
+          "Description present",
+          "Recognized structure",
+          "Running balance verified"
+        ]
+      },
+      "validation": {
+        "isValid": true,
+        "balanceVerified": true,
+        "requiresReview": false,
+        "warnings": []
+      },
+      "source": {
+        "lineStart": 2,
+        "lineEnd": 2,
+        "strategy": "TEXT",
+        "originalRecord": "2026-12-18 SALARY CR 3000.00 4000.00"
+      }
+    },
+    {
+      "id": "txn-2",
+      "originalDate": "2026-12-18",
+      "transactionDate": "2026-12-18",
+      "valueDate": null,
+      "description": "UPI/000000000101/SWIGGY Lunch",
+      "originalDescription": "UPI/000000000101/SWIGGY Lunch",
+      "originalAmount": "125.00",
+      "originalBalance": "3875.00",
+      "merchant": "Swiggy",
+      "category": "Food and Dining",
+      "categoryConfidence": "RULE_MATCH",
+      "paymentMethod": "UPI",
+      "referenceId": "000000000101",
+      "account": null,
+      "amount": "125.00",
+      "balance": "3875.00",
+      "currency": "INR",
+      "type": "DEBIT",
+      "detectionMethod": "INDICATOR",
+      "duplicateStatus": "UNIQUE",
+      "duplicateGroup": null,
+      "confidence": {
+        "score": 100,
+        "level": "HIGH",
+        "reasons": [
+          "Valid transaction date",
+          "Valid amount",
+          "Direction from INDICATOR",
+          "Description present",
+          "Recognized structure",
+          "Running balance verified"
+        ]
+      },
+      "validation": {
+        "isValid": true,
+        "balanceVerified": true,
+        "requiresReview": false,
+        "warnings": []
+      },
+      "source": {
+        "lineStart": 3,
+        "lineEnd": 4,
+        "strategy": "TEXT",
+        "originalRecord": "2026-12-18 UPI/000000000101/SWIGGY Lunch DR 125.00 3875.00"
+      }
+    },
+    {
+      "id": "txn-3",
+      "originalDate": "2026-12-18",
+      "transactionDate": "2026-12-18",
+      "valueDate": null,
+      "description": "ATM Withdrawal",
+      "originalDescription": "ATM Withdrawal",
+      "originalAmount": "500.00",
+      "originalBalance": "3375.00",
+      "merchant": null,
+      "category": "Cash Withdrawal",
+      "categoryConfidence": "RULE_MATCH",
+      "paymentMethod": "ATM",
+      "referenceId": null,
+      "account": null,
+      "amount": "500.00",
+      "balance": "3375.00",
+      "currency": "INR",
+      "type": "DEBIT",
+      "detectionMethod": "INDICATOR",
+      "duplicateStatus": "UNIQUE",
+      "duplicateGroup": null,
+      "confidence": {
+        "score": 100,
+        "level": "HIGH",
+        "reasons": [
+          "Valid transaction date",
+          "Valid amount",
+          "Direction from INDICATOR",
+          "Description present",
+          "Recognized structure",
+          "Running balance verified"
+        ]
+      },
+      "validation": {
+        "isValid": true,
+        "balanceVerified": true,
+        "requiresReview": false,
+        "warnings": []
+      },
+      "source": {
+        "lineStart": 5,
+        "lineEnd": 5,
+        "strategy": "TEXT",
+        "originalRecord": "2026-12-18 ATM Withdrawal DR 500.00 3375.00"
+      }
+    },
+    {
+      "id": "txn-4",
+      "originalDate": "2026-12-19",
+      "transactionDate": "2026-12-19",
+      "valueDate": null,
+      "description": "NEFT/000000000102 Project reimbursement",
+      "originalDescription": "NEFT/000000000102 Project reimbursement",
+      "originalAmount": "200.00",
+      "originalBalance": "3575.00",
+      "merchant": null,
+      "category": "Transfer",
+      "categoryConfidence": "RULE_MATCH",
+      "paymentMethod": "NEFT",
+      "referenceId": "000000000102",
+      "account": null,
+      "amount": "200.00",
+      "balance": "3575.00",
+      "currency": "INR",
+      "type": "CREDIT",
+      "detectionMethod": "INDICATOR",
+      "duplicateStatus": "UNIQUE",
+      "duplicateGroup": null,
+      "confidence": {
+        "score": 100,
+        "level": "HIGH",
+        "reasons": [
+          "Valid transaction date",
+          "Valid amount",
+          "Direction from INDICATOR",
+          "Description present",
+          "Recognized structure",
+          "Running balance verified"
+        ]
+      },
+      "validation": {
+        "isValid": true,
+        "balanceVerified": true,
+        "requiresReview": false,
+        "warnings": []
+      },
+      "source": {
+        "lineStart": 6,
+        "lineEnd": 6,
+        "strategy": "TEXT",
+        "originalRecord": "2026-12-19 NEFT/000000000102 Project reimbursement CR 200.00 3575.00"
+      }
+    },
+    {
+      "id": "txn-5",
+      "originalDate": "2026-12-19",
+      "transactionDate": "2026-12-19",
+      "valueDate": null,
+      "description": "IMPS/000000000103 Transfer",
+      "originalDescription": "IMPS/000000000103 Transfer",
+      "originalAmount": "50.00",
+      "originalBalance": "3525.00",
+      "merchant": null,
+      "category": "Transfer",
+      "categoryConfidence": "RULE_MATCH",
+      "paymentMethod": "IMPS",
+      "referenceId": "000000000103",
+      "account": null,
+      "amount": "50.00",
+      "balance": "3525.00",
+      "currency": "INR",
+      "type": "DEBIT",
+      "detectionMethod": "INDICATOR",
+      "duplicateStatus": "UNIQUE",
+      "duplicateGroup": "txn-5",
+      "confidence": {
+        "score": 100,
+        "level": "HIGH",
+        "reasons": [
+          "Valid transaction date",
+          "Valid amount",
+          "Direction from INDICATOR",
+          "Description present",
+          "Recognized structure",
+          "Running balance verified"
+        ]
+      },
+      "validation": {
+        "isValid": true,
+        "balanceVerified": true,
+        "requiresReview": true,
+        "warnings": []
+      },
+      "source": {
+        "lineStart": 7,
+        "lineEnd": 7,
+        "strategy": "TEXT",
+        "originalRecord": "2026-12-19 IMPS/000000000103 Transfer DR 50.00 3525.00"
+      }
+    },
+    {
+      "id": "txn-6",
+      "originalDate": "2026-12-19",
+      "transactionDate": "2026-12-19",
+      "valueDate": null,
+      "description": "IMPS/000000000103 Transfer",
+      "originalDescription": "IMPS/000000000103 Transfer",
+      "originalAmount": "50.00",
+      "originalBalance": "3525.00",
+      "merchant": null,
+      "category": "Transfer",
+      "categoryConfidence": "RULE_MATCH",
+      "paymentMethod": "IMPS",
+      "referenceId": "000000000103",
+      "account": null,
+      "amount": "50.00",
+      "balance": "3525.00",
+      "currency": "INR",
+      "type": "DEBIT",
+      "detectionMethod": "INDICATOR",
+      "duplicateStatus": "EXACT_DUPLICATE",
+      "duplicateGroup": "txn-5",
+      "confidence": {
+        "score": 85,
+        "level": "MEDIUM",
+        "reasons": [
+          "Valid transaction date",
+          "Valid amount",
+          "Direction from INDICATOR",
+          "Description present",
+          "Recognized structure",
+          "Running balance mismatch"
+        ]
+      },
+      "validation": {
+        "isValid": false,
+        "balanceVerified": false,
+        "requiresReview": true,
+        "warnings": [
+          "Running balance mismatch"
+        ]
+      },
+      "source": {
+        "lineStart": 8,
+        "lineEnd": 8,
+        "strategy": "TEXT",
+        "originalRecord": "2026-12-19 IMPS/000000000103 Transfer DR 50.00 3525.00"
+      }
+    },
+    {
+      "id": "txn-7",
+      "originalDate": "2026-12-19",
+      "transactionDate": "2026-12-19",
+      "valueDate": null,
+      "description": "Refund",
+      "originalDescription": "Refund",
+      "originalAmount": "25.00",
+      "originalBalance": "3550.00",
+      "merchant": null,
+      "category": "Refund",
+      "categoryConfidence": "RULE_MATCH",
+      "paymentMethod": "UNKNOWN",
+      "referenceId": null,
+      "account": null,
+      "amount": "25.00",
+      "balance": "3550.00",
+      "currency": "INR",
+      "type": "CREDIT",
+      "detectionMethod": "INDICATOR",
+      "duplicateStatus": "UNIQUE",
+      "duplicateGroup": null,
+      "confidence": {
+        "score": 100,
+        "level": "HIGH",
+        "reasons": [
+          "Valid transaction date",
+          "Valid amount",
+          "Direction from INDICATOR",
+          "Description present",
+          "Recognized structure",
+          "Running balance verified"
+        ]
+      },
+      "validation": {
+        "isValid": true,
+        "balanceVerified": true,
+        "requiresReview": false,
+        "warnings": []
+      },
+      "source": {
+        "lineStart": 9,
+        "lineEnd": 9,
+        "strategy": "TEXT",
+        "originalRecord": "2026-12-19 Refund CR 25.00 3550.00"
+      }
+    }
+  ],
+  "summaries": [
+    {
+      "currency": "INR",
+      "totalTransactions": 7,
+      "totalCredits": "3225.00",
+      "totalDebits": "725.00",
+      "netCashFlow": "2500.00",
+      "openingBalance": "1000.00",
+      "closingBalance": "3550.00",
+      "expectedClosingBalance": "3500.00",
+      "requiresReview": 2,
+      "unresolved": 0,
+      "validTransactions": 6,
+      "duplicateCount": 1,
+      "statistics": {
+        "fromDate": null,
+        "toDate": null,
+        "highestCredit": "3000.00",
+        "highestDebit": "500.00",
+        "averageAmount": "564.29",
+        "category": [
+          {
+            "name": "Food and Dining",
+            "count": 1,
+            "total": "125.00",
+            "average": "125.00",
+            "percentage": "17.24"
+          },
+          {
+            "name": "Cash Withdrawal",
+            "count": 1,
+            "total": "500.00",
+            "average": "500.00",
+            "percentage": "68.97"
+          },
+          {
+            "name": "Transfer",
+            "count": 2,
+            "total": "100.00",
+            "average": "50.00",
+            "percentage": "13.79"
+          }
+        ],
+        "merchant": [
+          {
+            "name": "Swiggy",
+            "count": 1,
+            "total": "125.00",
+            "average": "125.00",
+            "percentage": "17.24"
+          },
+          {
+            "name": "ATM Withdrawal",
+            "count": 1,
+            "total": "500.00",
+            "average": "500.00",
+            "percentage": "68.97"
+          },
+          {
+            "name": "IMPS/000000000103 Transfer",
+            "count": 2,
+            "total": "100.00",
+            "average": "50.00",
+            "percentage": "13.79"
+          }
+        ],
+        "largestExpenseCategory": "Cash Withdrawal",
+        "highestValueMerchant": "ATM Withdrawal",
+        "mostFrequentMerchant": "IMPS/000000000103 Transfer",
+        "uncategorized": "0.00",
+        "daily": {
+          "2026-12-18": "625.00",
+          "2026-12-19": "100.00"
+        },
+        "weekly": {
+          "2026-12-14": "725.00"
+        },
+        "monthly": {
+          "2026-12": "725.00"
+        },
+        "yearly": {
+          "2026": "725.00"
+        },
+        "monthOverMonthChange": {
+          "2026-12": null
+        }
+      },
+      "exactDuplicateDebits": "50.00",
+      "exactDuplicateCredits": "0.00",
+      "expensesByCategory": {
+        "Food and Dining": "125.00",
+        "Cash Withdrawal": "500.00",
+        "Transfer": "100.00"
+      },
+      "expensesByMerchant": {
+        "Swiggy": "125.00",
+        "atm withdrawal": "500.00",
+        "imps/000000000103 transfer": "100.00"
+      },
+      "expensesByMonth": {
+        "2026-12": "725.00"
+      }
+    }
+  ],
+  "reconciliation": {
+    "status": "MISMATCH",
+    "verified": 6,
+    "total": 7,
+    "discrepancies": [
+      {
+        "id": "txn-6",
+        "status": "MISMATCH",
+        "expectedBalance": "3475.00",
+        "actualBalance": "3525.00",
+        "difference": "50.00"
+      },
+      {
+        "id": "closing-INR",
+        "status": "MISMATCH",
+        "expectedBalance": "3500.00",
+        "actualBalance": "3550.00",
+        "difference": "50.00"
+      }
+    ]
+  },
+  "duplicates": [
+    {
+      "id": "txn-6",
+      "matchedId": "txn-5",
+      "group": "txn-5",
+      "status": "EXACT_DUPLICATE",
+      "reason": "Matching date, amount, direction, details and reference or balance"
+    }
+  ],
+  "anomalies": [
+    {
+      "id": "txn-6",
+      "reason": "Unexpected balance change"
+    }
+  ],
+  "recurringPayments": [],
+  "reviewRecords": [
+    {
+      "transactionId": "txn-5",
+      "lineStart": 7,
+      "lineEnd": 7,
+      "code": "REVIEW_REQUIRED",
+      "description": "Review duplicate or confidence indicators",
+      "suggestion": "Confirm the flagged fields against the original record"
+    },
+    {
+      "transactionId": "txn-6",
+      "lineStart": 8,
+      "lineEnd": 8,
+      "code": "REVIEW_REQUIRED",
+      "description": "Running balance mismatch",
+      "suggestion": "Confirm the flagged fields against the original record"
+    }
+  ],
+  "rejectedRecords": [
+    {
+      "lineStart": 10,
+      "lineEnd": 10,
+      "originalRecord": "UNREADABLE RECORD",
+      "code": "INVALID_RECORD",
+      "description": "No recognizable transaction fields",
+      "suggestion": "Supply a labelled date and amount column"
+    }
+  ],
+  "ignoredLines": [],
+  "warnings": []
+}

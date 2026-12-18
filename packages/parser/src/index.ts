@@ -4,6 +4,7 @@ import { extract, Options, textFields } from "./transaction";
 import { analyze } from "./analysis";
 export type { Options as ParserOptions, Transaction } from "./transaction";
 export { isoDate, money } from "./normalize";
+const engineVersion = "2.0.0";
 export const maxInput = 16 * 1024 * 1024;
 import { adapters } from "./banks";
 const bankNames = adapters.map((b) => b.name);
@@ -204,7 +205,11 @@ export function parseStatement(input: string, options: Options = {}) {
     .flatMap((t) => (t.transactionDate ? [t.transactionDate] : []))
     .sort();
   const result = {
-    version: "2.0.0",
+    version: engineVersion,
+    engine: "LedgerLens",
+    engineVersion,
+    parsingStrategy: data.format,
+    transactionCount: transactions.length,
     metadata: {
       bank,
       currency:

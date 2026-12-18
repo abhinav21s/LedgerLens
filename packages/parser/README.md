@@ -12,15 +12,17 @@ npm run test:skill
 npm run package:skill
 ```
 
+The complete standalone folder is `skill/`. Copy it anywhere and run `node scripts/parser.cjs --input examples/sample.txt --format json` from inside it. Compressing that folder also produces a standalone distribution. After changing the shared parser, rerun `npm run package:skill` and commit the refreshed scripts and examples together with their sources. Building uses esbuild to include the shared engine inside each script and checks all remaining imports against a Node built-in allowlist.
+
 The generated package is `dist/ledgerlens-skill-v2.0.0.zip`. Packaging validates metadata and a fixed file manifest, extracts the ZIP, then executes each script alone in a separate temporary directory. The process needs no marketplace account. Submit the ZIP manually.
 
 ## Run it
 
 ```sh
-node dist/ledgerlens-skill/scripts/parser.cjs --input skill/examples/statement.txt --format json
-node dist/ledgerlens-skill/scripts/parser.cjs --input skill/examples/statement.txt --validate
-node dist/ledgerlens-skill/scripts/parser.cjs --input skill/examples/statement.csv --summary
-node dist/ledgerlens-skill/scripts/parser.cjs --stdin --date-format DMY --format csv
+node skill/scripts/parser.cjs --input skill/examples/statement.txt --format json
+node skill/scripts/parser.cjs --input skill/examples/statement.txt --validate
+node skill/scripts/parser.cjs --input skill/examples/statement.csv --summary
+node skill/scripts/parser.cjs --stdin --date-format DMY --format csv
 ```
 
 The parser writes results to stdout and diagnostics to stderr. Review flags are data in the default mode. Invalid options, invalid JSON and strict-mode review failures exit with code 2. The analytics and export scripts consume the complete parser JSON on stdin.

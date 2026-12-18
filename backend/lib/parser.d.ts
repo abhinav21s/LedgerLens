@@ -121,6 +121,10 @@ export declare function parseStatement(input: string, options?: Options): {
         classification: string;
     }[];
     version: string;
+    engine: string;
+    engineVersion: string;
+    parsingStrategy: "TEXT" | "CSV" | "TSV" | "PIPE" | "FIXED" | "JSON";
+    transactionCount: number;
     metadata: {
         bank: string | null;
         currency: string | null;
