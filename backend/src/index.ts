@@ -7,7 +7,7 @@ import process from "process";
 import { auth } from "./auth";
 import { authMiddleware, AuthVariables } from "./middleware/auth";
 import { prisma } from "./db";
-import { parseTransactionText } from "./utils/parser";
+import { parseStatement, parseTransactionText } from "./utils/parser";
 
 const app = new Hono<{ Variables: AuthVariables }>();
 
@@ -36,7 +36,7 @@ app.post("/api/auth/register", async (c) => {
     const response = await auth.api.signUpEmail({
       body: {
         email: body.email,
-        password: body.password,
+        password: body.password,   
         name: body.name || body.email.split("@")[0],
       },
       headers: c.req.raw.headers,
@@ -106,6 +106,15 @@ app.get("/api/transactions/test", (c) => {
   });
 });
 
+app.post("/api/transactions/parse", async (c) => {
+  try {
+    const { text, options } = await c.req.json();
+    return c.json(parseStatement(text, options));
+  } catch (error) {
+    return c.json({ error: error instanceof Error ? error.message : "Invalid statement" }, 400);
+  }
+});
+
 app.post("/api/transactions/extract", async (c) => {
   try {
     const userId = c.get("userId");
@@ -118,7 +127,12 @@ app.post("/api/transactions/extract", async (c) => {
       return c.json({ error: "Missing or invalid 'text' field in request body" }, 400);
     }
 
-    const parsed = parseTransactionText(text);
+    let parsed;
+    try {
+      parsed = parseTransactionText(text);
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : "Invalid transaction" }, 400);
+    }
 
     // Save to the database, scoped to orgId and userId
     const transaction = await prisma.transaction.create({

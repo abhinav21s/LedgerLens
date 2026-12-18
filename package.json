@@ -1,0 +1,17 @@
+{
+  "name": "ledgerlens",
+  "version": "2.0.0",
+  "private": true,
+  "scripts": {
+    "build:parser": "tsc -p packages/parser && node tools/build.mjs backend",
+    "test:parser": "npm run build:parser && node --test packages/parser/tests/*.test.cjs",
+    "benchmark:parser": "npm run build:parser && node tools/benchmark.mjs",
+    "build:skill": "npm run build:parser && node tools/build.mjs skill",
+    "test:skill": "npm run build:skill && node tools/test-skill.mjs",
+    "package:skill": "npm run test:skill && python tools/package.py"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "esbuild": "0.25.12"
+  }
+}

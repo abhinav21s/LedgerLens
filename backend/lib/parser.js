@@ -1,0 +1,579 @@
+"use strict";
+var __defProp = Object.defineProperty;
+var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+var __getOwnPropNames = Object.getOwnPropertyNames;
+var __hasOwnProp = Object.prototype.hasOwnProperty;
+var __export = (target, all) => {
+  for (var name in all)
+    __defProp(target, name, { get: all[name], enumerable: true });
+};
+var __copyProps = (to, from, except, desc) => {
+  if (from && typeof from === "object" || typeof from === "function") {
+    for (let key of __getOwnPropNames(from))
+      if (!__hasOwnProp.call(to, key) && key !== except)
+        __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+  }
+  return to;
+};
+var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
+
+// packages/parser/src/index.ts
+var index_exports = {};
+__export(index_exports, {
+  isoDate: () => isoDate,
+  maxInput: () => maxInput,
+  money: () => money,
+  parseStatement: () => parseStatement
+});
+module.exports = __toCommonJS(index_exports);
+
+// packages/parser/src/normalize.ts
+var months = "jan feb mar apr may jun jul aug sep oct nov dec".split(" ");
+var datePattern = /\b(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.](?:\d{4}|\d{2})|\d{1,2}[- ](?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)[- ](?:\d{4}|\d{2}))\b/i;
+function isoDate(raw, format = "AUTO") {
+  if (!raw || raw.match(datePattern)?.[0] !== raw) return null;
+  const [a, b, c] = raw.split(/[ ./-]/);
+  let year = Number(c), month = Number(b), day = Number(a);
+  if (a.length === 4) {
+    year = Number(a);
+    day = Number(c);
+  } else if (/[a-z]/i.test(b)) month = months.indexOf(b.slice(0, 3).toLowerCase()) + 1;
+  else if (format === "MDY" || format === "AUTO" && month > 12) [day, month] = [month, day];
+  else if (format === "YMD" || format === "AUTO" && day <= 12 && month <= 12 && day !== month) return null;
+  if (c.length === 2 && a.length !== 4) year += year >= 70 ? 1900 : 2e3;
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() + 1 === month && date.getUTCDate() === day ? date.toISOString().slice(0, 10) : null;
+}
+var currencies = { "\u20B9": "INR", "RS": "INR", "RS.": "INR", "\u20AC": "EUR", "\xA3": "GBP", "\xA5": "JPY", "$": "USD" };
+var precision = { INR: 2, USD: 2, EUR: 2, GBP: 2, JPY: 0, KWD: 3, BHD: 3, CAD: 2, AUD: 2, CHF: 2 };
+var currencyPattern = /₹|€|£|¥|\$|\b(?:INR|USD|EUR|GBP|JPY|KWD|BHD|CAD|AUD|CHF|RS\.?)(?=\s|\d|$)/i;
+function currencyOf(raw) {
+  const code = raw.match(currencyPattern)?.[0].toUpperCase();
+  return code ? currencies[code] ?? code : null;
+}
+function decimal(units2, scale) {
+  const digits = (units2 < 0n ? -units2 : units2).toString().padStart(scale + 1, "0");
+  return (units2 < 0n ? "-" : "") + (scale ? digits.slice(0, -scale) + "." + digits.slice(-scale) : digits);
+}
+function units(value) {
+  return BigInt(value.replace(".", ""));
+}
+function money(raw, currency) {
+  let s = raw.trim().replace(currencyPattern, "").trim();
+  const scale = precision[currency ?? "INR"];
+  if (scale === void 0 || !s || s.length > 80) return null;
+  const negative = /^-|\)$|-$|\sDR$/i.test(s);
+  s = s.replace(/\s+(?:CR|DR)$/i, "").trim();
+  if (/^\(.*\)$/.test(s)) s = s.slice(1, -1);
+  else s = s.replace(/^[-+]|-$/, "").trim();
+  const commaDecimal = currency === "EUR" && s.includes(",") || /,\d{1,2}$/.test(s);
+  const parts = s.split(commaDecimal ? "," : ".");
+  const integer = parts[0], fractional = parts[1] ?? "";
+  const grouping = commaDecimal ? /^(?:\d+|\d{1,3}(?:\.\d{3})+)$/ : /^(?:\d+|\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})+,\d{3})$/;
+  if (parts.length > 2 || !grouping.test(integer) || parts.length === 2 && !/^\d+$/.test(fractional) || fractional.length > scale) return null;
+  const n = BigInt(integer.replace(/[.,]/g, "") + fractional.padEnd(scale, "0"));
+  return decimal(negative ? -n : n, scale);
+}
+function mask(s) {
+  return s.replace(/[\w.+-]+@[\w.-]+/g, "*****@*****").replace(/\b\d(?:[ -]?\d){7,18}\b/g, (n) => "********" + n.slice(-4));
+}
+
+// packages/parser/src/input.ts
+var formats = ["AUTO", "TEXT", "CSV", "TSV", "PIPE", "FIXED", "JSON"];
+var columns = {};
+for (const [key, names] of Object.entries({
+  date: ["date", "txn date", "transaction date", "posting date", "tran date"],
+  valueDate: ["value date"],
+  description: ["description", "narration", "particulars", "remarks", "transaction remarks", "details"],
+  debit: ["debit", "withdrawal", "withdrawals", "withdrawal amt", "debit amount"],
+  credit: ["credit", "deposit", "deposits", "deposit amt", "credit amount"],
+  balance: ["balance", "closing balance", "running balance", "balance after"],
+  amount: ["amount", "transaction amount"],
+  type: ["type", "dr cr", "direction"],
+  reference: ["reference", "reference id", "chq ref no", "ref no", "cheque no"],
+  currency: ["currency"],
+  account: ["account", "account number"]
+})) for (const name of [key, ...names]) columns[name.toLowerCase().replace(/[^a-z]/g, "")] = key;
+var column = (s) => columns[s.toLowerCase().replace(/[^a-z]/g, "")] ?? "";
+function records(input, requested) {
+  const lines = input.normalize("NFKC").replace(/\r\n?/g, "\n").split("\n");
+  const rows = [], ignored = [];
+  const balances = [];
+  let format = requested;
+  if (format === "AUTO") {
+    const head = lines.slice(0, 100).find((s) => /date/i.test(s) && /amount|debit|credit|balance|description|narration/i.test(s)) ?? lines.find((s) => s.trim()) ?? "";
+    format = /^[\s]*[[{]/.test(input) ? "JSON" : head.includes("	") ? "TSV" : head.includes("|") ? "PIPE" : head.includes(",") && !datePattern.test(head) ? "CSV" : /date\s{2,}/i.test(head) ? "FIXED" : "TEXT";
+  }
+  if (format === "JSON") {
+    let data;
+    try {
+      data = JSON.parse(input);
+    } catch {
+      throw Error("Invalid JSON statement");
+    }
+    const list = Array.isArray(data) ? data : data?.transactions;
+    if (!Array.isArray(list)) throw Error("Expected a JSON array or transactions array");
+    const start = Array.isArray(data) ? input.indexOf("[") : input.search(/"transactions"\s*:\s*\[/);
+    let pos = input.indexOf("[", start) + 1, line = input.slice(0, pos).split("\n").length;
+    for (const item of list) {
+      while (/[\s,]/.test(input[pos] ?? "!")) {
+        if (input[pos++] === "\n") line++;
+      }
+      const begin = pos, first = line;
+      let depth = 0, quoted = false;
+      for (; pos < input.length; pos++) {
+        const ch = input[pos];
+        if (!quoted && !depth && (ch === "," || ch === "]")) break;
+        if (ch === "\n") line++;
+        if (quoted && ch === "\\") {
+          pos++;
+          continue;
+        }
+        if (ch === '"') quoted = !quoted;
+        if (!quoted && /[[{]/.test(ch)) depth++;
+        if (!quoted && /[\]}]/.test(ch)) depth--;
+      }
+      const raw = input.slice(begin, pos).trimEnd(), fields = {};
+      let error = "";
+      if (!item || typeof item !== "object" || Array.isArray(item)) error = "Expected transaction object";
+      else for (const [key, v] of Object.entries(item)) {
+        if (typeof v === "number" && (!Number.isSafeInteger(v) || column(key) === "reference")) error = "Use quoted strings for precise monetary values and references";
+        if (v != null && column(key)) fields[column(key)] = String(v);
+      }
+      rows.push({ fields, raw, lineStart: first, lineEnd: first + raw.split("\n").length - 1, strategy: "JSON", error });
+    }
+    return { rows, ignored, balances, format };
+  }
+  const delimiter = format === "CSV" ? "," : format === "TSV" ? "	" : "|";
+  let headers = [], offsets = [], pending;
+  for (let i = 0; i < lines.length; i++) {
+    const start = i + 1, original = lines[i], s = original.trim();
+    if (!s) continue;
+    const balance = s.match(/^(opening|closing)\s+balance\s*[:=]?\s+(.+)$/i);
+    if (balance && !/description|narration/i.test(s)) {
+      balances.push({ kind: balance[1].toLowerCase(), raw: balance[2], line: start });
+      pending = void 0;
+      continue;
+    }
+    if (/^(?:page\s+\d+(?:\s+(?:of|\/)\s*\d+)?|(?:account|bank) statement|statement period\b.*|account (?:number|no)\b.*)$/i.test(s)) {
+      ignored.push({ line: start, reason: "Statement metadata" });
+      continue;
+    }
+    if (format === "TEXT") {
+      if (/^date\b/i.test(s) && /description|narration/i.test(s)) {
+        ignored.push({ line: start, reason: "Column header" });
+        continue;
+      }
+      if (!datePattern.test(s) && pending && (/^\s/.test(original) || !/\d[.,]\d{2}\b/.test(pending.raw)) && !/^\d/.test(s)) {
+        pending.raw += " " + s;
+        pending.lineEnd = start;
+        continue;
+      }
+      pending = { fields: {}, raw: s, lineStart: start, lineEnd: start, strategy: "TEXT" };
+      rows.push(pending);
+      continue;
+    }
+    let cells = [], raw = original, error = "";
+    if (format === "FIXED") {
+      const parts = [...original.matchAll(/\S(?:.*?\S)?(?=\s{2,}|$)/g)];
+      if (parts.some((p) => column(p[0]) === "date")) offsets = parts.map((p) => p.index);
+      cells = offsets.map((n, j) => original.slice(n, offsets[j + 1]).trim());
+      if (!cells[0] && pending && cells.length) {
+        for (const [j, v] of cells.entries()) if (v && headers[j]) pending.fields[headers[j]] = [pending.fields[headers[j]], v].filter(Boolean).join(" ");
+        pending.raw += "\n" + original;
+        pending.lineEnd = start;
+        continue;
+      }
+    } else {
+      let value = "", quoted = false, closed = false;
+      for (let j = 0; j < raw.length; j++) {
+        const ch = raw[j];
+        if (quoted && ch === '"' && raw[j + 1] === '"') {
+          value += '"';
+          j++;
+        } else if (ch === '"' && (quoted || !value.trim())) {
+          quoted = !quoted;
+          closed = !quoted;
+        } else if (ch === delimiter && !quoted) {
+          cells.push(value.trim());
+          value = "";
+          closed = false;
+        } else {
+          if (closed && ch.trim()) error = "Unexpected text after quoted field";
+          value += ch;
+        }
+        if (j === raw.length - 1 && quoted && i + 1 < lines.length) raw += "\n" + lines[++i];
+      }
+      if (quoted) error = "Unclosed quoted field";
+      cells.push(value.trim());
+    }
+    const keys = cells.map(column);
+    if (keys.includes("date") && keys.some((k) => ["description", "amount", "debit", "credit", "balance"].includes(k))) {
+      headers = keys;
+      ignored.push({ line: start, reason: "Column header" });
+      pending = void 0;
+      continue;
+    }
+    const fields = {};
+    for (const [j, key] of headers.entries()) if (key) fields[key] = cells[j] ?? "";
+    if (!headers.length || cells.length !== headers.length) error = "Missing header or unexpected column count";
+    pending = { fields, raw, lineStart: start, lineEnd: i + 1, strategy: format, error };
+    rows.push(pending);
+  }
+  return { rows, ignored, balances, format };
+}
+
+// packages/parser/src/transaction.ts
+var categories = [
+  [/refund/i, "Refund"],
+  [/swiggy/i, "Food and Dining", "Swiggy"],
+  [/zomato/i, "Food and Dining", "Zomato"],
+  [/amazon|amznin/i, "Shopping", "Amazon"],
+  [/flipkart/i, "Shopping", "Flipkart"],
+  [/uber/i, "Transportation", "Uber"],
+  [/\bola\b/i, "Transportation", "Ola"],
+  [/netflix/i, "Entertainment", "Netflix"],
+  [/spotify/i, "Entertainment", "Spotify"],
+  [/electricity|broadband/i, "Utilities"],
+  [/salary/i, "Salary"],
+  [/hospital|pharmac/i, "Healthcare"],
+  [/college|tuition|course/i, "Education"],
+  [/\brent\b/i, "Rent"],
+  [/mutual fund|brokerage/i, "Investments"],
+  [/insurance/i, "Insurance"],
+  [/service charge|annual fee|bank charge/i, "Banking Charges"],
+  [/\batm\b/i, "Cash Withdrawal"],
+  [/irctc|airline/i, "Travel"],
+  [/transfer|neft|imps|rtgs/i, "Transfer"]
+];
+var token = /(?<![\w/.,])(?:[-+(]\s*)?(?:(?:INR|USD|EUR|GBP|JPY|KWD|BHD|Rs\.?|₹|\$|€|£|¥)\s*)?[\d][\d.,]*(?:\)|-)?(?![\w/.,])/gi;
+var indicator = /\b(?:dr|cr|debited|credited|debit|credit)\b/gi;
+function textFields(raw) {
+  const date = raw.match(datePattern)?.[0] ?? "";
+  const rest = date ? raw.replace(date, " ") : raw;
+  const values = [...rest.matchAll(token)].filter((m) => !/\b(?:ref|utr|cheque|imps|rtgs|upi|neft)\s*[:#-]?\s*$/i.test(rest.slice(0, m.index)));
+  const flags = rest.match(indicator) ?? [];
+  let description = rest;
+  for (const m of values.reverse()) description = description.slice(0, m.index) + " " + description.slice(m.index + m[0].length);
+  values.reverse();
+  return {
+    date,
+    amount: values[0]?.[0] ?? "",
+    balance: values[1]?.[0] ?? "",
+    type: flags.join(" "),
+    description: description.replace(indicator, "").replace(/\b(?:balanceafter|balance|bal)\b\s*[:=]?/gi, "").replace(/\s+/g, " ").trim(),
+    extra: values.length > 2 ? "Additional monetary fields require column mapping" : ""
+  };
+}
+function extract(row, options, defaultCurrency) {
+  const f = row.strategy === "TEXT" ? textFields(row.raw) : row.fields;
+  const warnings = [];
+  if (f.extra) warnings.push(f.extra);
+  const populated = (v) => v && !/^[-–—]$/.test(v);
+  const debit = populated(f.debit), credit = populated(f.credit);
+  const rawAmount = (debit ? f.debit : credit ? f.credit : f.amount) ?? "";
+  const currency = (f.currency || currencyOf(rawAmount) || currencyOf(f.balance ?? "") || defaultCurrency)?.toUpperCase() ?? null;
+  if (currency && !Object.hasOwn(precision, currency)) warnings.push("Unsupported currency");
+  if (/\$|¥/.test(rawAmount) && !f.currency && !options.currency) warnings.push("Confirm currency symbol");
+  let amount = money(rawAmount, currency);
+  const balance = f.balance ? money(f.balance, currency) : null;
+  const date = isoDate(f.date, options.dateFormat), valueDate = isoDate(f.valueDate, options.dateFormat);
+  const description = f.description ?? "";
+  if (!date) warnings.push("Missing, invalid or ambiguous transaction date");
+  if (f.valueDate && !valueDate) warnings.push("Invalid or ambiguous value date");
+  if (amount === null) warnings.push("Missing or invalid amount");
+  if (f.balance && balance === null) warnings.push("Invalid balance");
+  if (!description) warnings.push("Missing description");
+  let type = "UNKNOWN", detectionMethod = "UNKNOWN";
+  const flags = [f.type, rawAmount].join(" ");
+  const dr = /\b(?:dr|debit|debited|withdrawal)\b/i.test(flags), cr = /\b(?:cr|credit|credited|deposit)\b/i.test(flags);
+  const signedDebit = amount?.startsWith("-");
+  if (debit && credit || dr && cr || debit && cr || credit && (dr || signedDebit) || cr && signedDebit) warnings.push("Conflicting direction indicators");
+  else if (debit || credit) {
+    type = debit ? "DEBIT" : "CREDIT";
+    detectionMethod = "COLUMN";
+  } else if (dr || cr) {
+    type = dr ? "DEBIT" : "CREDIT";
+    detectionMethod = "INDICATOR";
+  } else if (signedDebit || /^\+/.test(rawAmount)) {
+    type = signedDebit ? "DEBIT" : "CREDIT";
+    detectionMethod = "SIGN";
+  }
+  amount = amount?.replace(/^-/, "") ?? null;
+  const rule = categories.find(([pattern]) => pattern.test(description));
+  const merchant = options.merchantMappings?.[description] ?? rule?.[2] ?? null;
+  const category = options.enableCategorization === false ? "Uncategorized" : options.categoryOverrides?.[merchant ?? description] ?? rule?.[1] ?? "Uncategorized";
+  const paymentMethod = description.match(/\b(UPI|NEFT|RTGS|IMPS|ATM|POS|CHEQUE|CASH|NACH|ECS|CARD)\b/i)?.[0].toUpperCase() ?? (/international transfer/i.test(description) ? "INTERNATIONAL_TRANSFER" : /transfer/i.test(description) ? "BANK_TRANSFER" : "UNKNOWN");
+  const referenceId = f.reference || description.match(/\b(?:UTR|REF(?:ERENCE)?|UPI|NEFT|IMPS|RTGS|CHEQUE|MERCHANT REF|GATEWAY REF)[/:# -]+([A-Z0-9-]*\d[A-Z0-9-]{3,})\b/i)?.[1] || null;
+  return {
+    id: "txn-" + row.lineStart + "-" + row.lineEnd,
+    originalDate: f.date || null,
+    transactionDate: date,
+    valueDate,
+    description,
+    originalDescription: description,
+    originalAmount: rawAmount,
+    originalBalance: f.balance || null,
+    merchant,
+    category,
+    categoryConfidence: category === "Uncategorized" ? "UNKNOWN" : "RULE_MATCH",
+    paymentMethod,
+    referenceId,
+    account: f.account || null,
+    amount,
+    balance,
+    currency,
+    type,
+    detectionMethod,
+    duplicateStatus: "UNIQUE",
+    duplicateGroup: null,
+    confidence: { score: 0, level: "VERY_LOW", reasons: [] },
+    validation: { isValid: false, balanceVerified: null, requiresReview: false, warnings },
+    source: { lineStart: row.lineStart, lineEnd: row.lineEnd, strategy: row.strategy, originalRecord: row.raw }
+  };
+}
+function keyword(t) {
+  if (t.type !== "UNKNOWN" || t.validation.warnings.includes("Conflicting direction indicators")) return;
+  const debit = /\b(?:paid|purchase|withdrawal|debited)\b/i.test(t.description);
+  const credit = /\b(?:received|salary|refund|deposit)\b/i.test(t.description);
+  if (debit !== credit) {
+    t.type = debit ? "DEBIT" : "CREDIT";
+    t.detectionMethod = "KEYWORD";
+  }
+}
+function score(t, minimum = 75) {
+  const checks = [
+    [!!t.transactionDate, 20, "Valid transaction date"],
+    [t.amount !== null, 25, "Valid amount"],
+    [t.type !== "UNKNOWN", t.detectionMethod === "KEYWORD" ? 10 : 20, "Direction from " + t.detectionMethod],
+    [!!t.description, 10, "Description present"],
+    [!!t.originalDate && !!t.amount, 10, "Recognized structure"],
+    [t.validation.balanceVerified === true, 15, "Running balance verified"]
+  ];
+  const earned = checks.filter(([ok]) => ok);
+  const score2 = Math.round(100 * earned.reduce((v, [, w]) => v + w, 0) / (t.validation.balanceVerified === null ? 85 : 100));
+  if (t.type === "UNKNOWN") t.validation.warnings.push("Unknown direction");
+  t.validation.isValid = !t.validation.warnings.length;
+  t.validation.requiresReview = !t.validation.isValid || score2 < minimum || t.duplicateStatus !== "UNIQUE";
+  t.confidence = {
+    score: score2,
+    level: score2 >= 90 ? "HIGH" : score2 >= 75 ? "MEDIUM" : score2 >= 50 ? "LOW" : "VERY_LOW",
+    reasons: [...earned.map(([, , reason]) => reason), ...t.validation.balanceVerified === null ? ["Balance check unavailable"] : [], ...t.validation.warnings]
+  };
+}
+
+// packages/parser/src/analysis.ts
+function analyze(transactions, bounds, incomplete, options) {
+  const groups = /* @__PURE__ */ new Map();
+  for (const t of transactions) {
+    const key = t.currency ?? "";
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(t);
+  }
+  for (const key of bounds.keys()) if (!groups.has(key)) groups.set(key, []);
+  const summaries = [], discrepancies = [], duplicates = [], anomalies = [], recurringPayments = [];
+  let verified = 0, mismatched = false, complete = groups.size > 0;
+  for (const [currency, list] of groups) {
+    const scale = precision[currency] ?? 2, fmt = (n) => decimal(n, scale);
+    const { opening, closing } = bounds.get(currency) ?? {};
+    let up = false, down = false;
+    for (let i = 1; i < list.length; i++) {
+      const a = list[i - 1].transactionDate, b = list[i].transactionDate;
+      if (a && b) {
+        if (a < b) up = true;
+        if (a > b) down = true;
+      }
+    }
+    const ordered = !!options.order || !(up && down) && (up || down || list.length === 1 || !!opening && !!closing);
+    const seq = options.order === "DESC" || !options.order && down && !up ? [...list].reverse() : list;
+    let previous = opening, credits = 0n, debits = 0n, unresolved = 0, duplicateDebits = 0n, duplicateCredits = 0n;
+    const exact = /* @__PURE__ */ new Map(), recent = /* @__PURE__ */ new Map(), merchants = /* @__PURE__ */ new Map();
+    const breakdown = { category: /* @__PURE__ */ new Map(), merchant: /* @__PURE__ */ new Map(), month: /* @__PURE__ */ new Map() };
+    for (const t of seq) {
+      const amount = t.amount === null ? null : units(t.amount);
+      if (options.enableReconciliation !== false && ordered && previous !== void 0 && t.balance !== null && amount !== null) {
+        const delta = units(t.balance) - units(previous);
+        if (t.type === "UNKNOWN" && amount !== 0n && (delta === amount || delta === -amount) && !t.validation.warnings.includes("Conflicting direction indicators")) {
+          t.type = delta > 0n ? "CREDIT" : "DEBIT";
+          t.detectionMethod = "BALANCE_DIFFERENCE";
+        }
+        keyword(t);
+        if (t.type !== "UNKNOWN") {
+          const expected2 = units(previous) + (t.type === "CREDIT" ? amount : -amount);
+          t.validation.balanceVerified = expected2 === units(t.balance);
+          if (t.validation.balanceVerified) verified++;
+          else {
+            mismatched = true;
+            t.validation.warnings.push("Running balance mismatch");
+            discrepancies.push({ id: t.id, status: "MISMATCH", expectedBalance: fmt(expected2), actualBalance: t.balance, difference: fmt(units(t.balance) - expected2) });
+          }
+        }
+      }
+      previous = t.balance ?? void 0;
+      keyword(t);
+      const identity = t.merchant ?? t.description.toLowerCase().replace(/\s+/g, " ").trim();
+      const key = JSON.stringify([t.account, identity, t.paymentMethod, t.amount, t.type]);
+      if (options.detectDuplicates !== false && amount !== null && t.transactionDate) {
+        const fingerprint = JSON.stringify([key, t.referenceId, t.transactionDate, t.balance, t.originalDescription]);
+        const prior = exact.get(fingerprint), other = recent.get(key);
+        const nearby = other && Math.abs(Date.parse(t.transactionDate) - Date.parse(other.transactionDate)) <= 3 * 864e5;
+        if (prior || nearby) {
+          const first = prior ?? other;
+          const certain = !!prior && !!(t.referenceId || t.balance);
+          t.duplicateStatus = certain ? "EXACT_DUPLICATE" : "POSSIBLE_DUPLICATE";
+          t.duplicateGroup = first.duplicateGroup ?? first.id;
+          first.duplicateGroup = t.duplicateGroup;
+          first.validation.requiresReview = true;
+          duplicates.push({ id: t.id, matchedId: first.id, group: t.duplicateGroup, status: t.duplicateStatus, reason: certain ? "Matching date, amount, direction, details and reference or balance" : "Similar payment within three days" });
+          if (certain && t.type === "DEBIT") duplicateDebits += amount;
+          if (certain && t.type === "CREDIT") duplicateCredits += amount;
+        }
+        if (!prior) exact.set(fingerprint, t);
+        recent.set(key, t);
+      }
+      if (t.type === "UNKNOWN" || amount === null) unresolved++;
+      else if (t.type === "CREDIT") credits += amount;
+      else {
+        debits += amount;
+        for (const [map, k] of [[breakdown.category, t.category], [breakdown.merchant, identity], [breakdown.month, t.transactionDate?.slice(0, 7) ?? "Undated"]]) map.set(k, (map.get(k) ?? 0n) + amount);
+      }
+      if (amount !== null && t.transactionDate && options.enableRecurringDetection !== false) {
+        const k = JSON.stringify([t.account, identity, t.type]);
+        if (!merchants.has(k)) merchants.set(k, []);
+        merchants.get(k).push(t);
+      }
+      score(t, options.minimumConfidence);
+      if (options.enableAnomalyDetection !== false && (t.validation.balanceVerified === false || t.duplicateStatus !== "UNIQUE")) anomalies.push({ id: t.id, reason: t.validation.balanceVerified === false ? "Unexpected balance change" : "Repeated similar payment" });
+    }
+    for (const history of merchants.values()) {
+      if (history.length < 3) continue;
+      history.sort((a, b) => a.transactionDate.localeCompare(b.transactionDate));
+      let run = 1, lastFrequency = "";
+      for (let i = 1; i < history.length; i++) {
+        const a = history[i - 1], b = history[i], days = (Date.parse(b.transactionDate) - Date.parse(a.transactionDate)) / 864e5;
+        const frequency = days >= 5 && days <= 9 ? "WEEKLY" : days >= 26 && days <= 35 ? "MONTHLY" : days >= 85 && days <= 96 ? "QUARTERLY" : days >= 355 && days <= 375 ? "ANNUAL" : "";
+        const diff = units(b.amount) - units(a.amount);
+        if (frequency && diff * 100n <= units(a.amount) * 10n && -diff * 100n <= units(a.amount) * 10n) run = frequency === lastFrequency ? run + 1 : 2;
+        else run = 1;
+        if (run === 3) recurringPayments.push({ merchant: b.merchant ?? b.description, currency, amount: b.amount, frequency, occurrences: run, classification: "POSSIBLE_RECURRING_PAYMENT" });
+        if (run > 3) recurringPayments[recurringPayments.length - 1].occurrences = run;
+        lastFrequency = frequency;
+      }
+    }
+    const expected = opening === void 0 ? null : units(opening) + credits - debits;
+    const difference = expected !== null && closing !== void 0 ? units(closing) - expected : null;
+    if (options.enableReconciliation !== false && difference !== null && difference !== 0n) {
+      mismatched = true;
+      discrepancies.push({ id: "closing-" + currency, status: "MISMATCH", expectedBalance: fmt(expected), actualBalance: closing, difference: fmt(difference) });
+    }
+    const review = list.filter((t) => t.validation.requiresReview).length;
+    complete &&= difference === 0n && list.length > 0 && !unresolved && !incomplete && list.every((t) => t.validation.isValid && !t.duplicateGroup);
+    const serialize = (map) => Object.fromEntries([...map].map(([k, v]) => [k, fmt(v)]));
+    summaries.push({
+      currency: currency || null,
+      totalTransactions: list.length,
+      totalCredits: fmt(credits),
+      totalDebits: fmt(debits),
+      netCashFlow: fmt(credits - debits),
+      openingBalance: opening ?? null,
+      closingBalance: closing ?? null,
+      expectedClosingBalance: expected === null ? null : fmt(expected),
+      requiresReview: review,
+      unresolved,
+      exactDuplicateDebits: fmt(duplicateDebits),
+      exactDuplicateCredits: fmt(duplicateCredits),
+      expensesByCategory: serialize(breakdown.category),
+      expensesByMerchant: serialize(breakdown.merchant),
+      expensesByMonth: serialize(breakdown.month)
+    });
+  }
+  const status = options.enableReconciliation === false ? "INSUFFICIENT_DATA" : mismatched ? "MISMATCH" : complete ? "RECONCILED" : verified || summaries.some((s) => s.expectedClosingBalance !== null && s.closingBalance !== null) ? "PARTIALLY_RECONCILED" : "INSUFFICIENT_DATA";
+  return { summaries, reconciliation: { status, verified, total: transactions.length, discrepancies }, duplicates, anomalies, recurringPayments };
+}
+
+// packages/parser/src/index.ts
+var maxInput = 16 * 1024 * 1024;
+var bankNames = ["State Bank of India", "HDFC Bank", "ICICI Bank", "Axis Bank", "Kotak Mahindra Bank", "Punjab National Bank", "Bank of Baroda", "Canara Bank", "IDFC FIRST Bank", "Federal Bank"];
+function validate(o) {
+  const switches = ["detectDuplicates", "enableCategorization", "enableReconciliation", "enableRecurringDetection", "enableAnomalyDetection", "maskSensitiveData", "strictMode"];
+  const known = [...switches, "currency", "dateFormat", "inputFormat", "order", "bank", "minimumConfidence", "merchantMappings", "categoryOverrides"];
+  if (!o || typeof o !== "object" || Array.isArray(o) || Object.keys(o).some((k) => !known.includes(k))) throw Error("Unknown parser configuration");
+  for (const [k, v] of Object.entries(o)) {
+    if (switches.includes(k) && typeof v !== "boolean") throw Error("Invalid boolean option");
+    if (["merchantMappings", "categoryOverrides"].includes(k) && (!v || typeof v !== "object" || Array.isArray(v) || Object.values(v).some((x) => typeof x !== "string"))) throw Error("Invalid mapping");
+  }
+  if (o.currency !== void 0 && !Object.hasOwn(precision, o.currency) || o.dateFormat !== void 0 && !["AUTO", "DMY", "MDY", "YMD"].includes(o.dateFormat) || o.inputFormat !== void 0 && !formats.includes(o.inputFormat) || o.order !== void 0 && !["ASC", "DESC"].includes(o.order) || o.minimumConfidence !== void 0 && (!Number.isFinite(o.minimumConfidence) || o.minimumConfidence < 0 || o.minimumConfidence > 100) || o.bank !== void 0 && !bankNames.includes(o.bank)) throw Error("Invalid parser option value");
+}
+function parseStatement(input, options = {}) {
+  validate(options);
+  if (typeof input !== "string" || !input.trim()) throw Error("Empty statement");
+  if (input.length > maxInput || input.split(/\r?\n/).some((s) => s.length > 65536) && !/^\s*[\[{]/.test(input)) throw Error("Statement or line exceeds input limit");
+  if (/\0/.test(input) || /^(?:%PDF-|PK\x03\x04|<OFX>)/i.test(input)) throw Error("Unsupported binary or statement format");
+  const data = records(input, options.inputFormat ?? "AUTO");
+  const rejectedRecords = [];
+  const warnings = [], transactions = [];
+  const codes = new Set(data.balances.map((b) => currencyOf(b.raw)).filter(Boolean));
+  const currency = options.currency ?? (codes.size === 1 ? [...codes][0] : null) ?? null;
+  const bounds = /* @__PURE__ */ new Map();
+  let bank = options.bank ?? null;
+  for (const b of data.balances) {
+    const cur = currencyOf(b.raw) ?? currency, value = money(b.raw, cur);
+    const bound = bounds.get(cur ?? "") ?? {}, kind = b.kind;
+    if (value === null || bound[kind] !== void 0) {
+      warnings.push("Invalid or repeated " + kind + " balance at line " + b.line);
+      continue;
+    }
+    bound[kind] = value;
+    bounds.set(cur ?? "", bound);
+  }
+  for (const row of data.rows) {
+    const heading = bankNames.find((b) => b.toLowerCase() === row.raw.trim().toLowerCase());
+    if (heading) {
+      bank = heading;
+      data.ignored.push({ line: row.lineStart, reason: "Bank heading" });
+      continue;
+    }
+    const t = extract(row, options, currency);
+    if (row.error || !t.originalDate && !t.amount) {
+      rejectedRecords.push({ lineStart: row.lineStart, lineEnd: row.lineEnd, originalRecord: row.raw, code: "INVALID_RECORD", description: row.error || "No recognizable transaction fields", suggestion: "Supply a labelled date and amount column" });
+      continue;
+    }
+    t.id = "txn-" + (transactions.length + 1);
+    transactions.push(t);
+  }
+  const analysis = analyze(transactions, bounds, !!(rejectedRecords.length || warnings.length), options);
+  const dates = transactions.flatMap((t) => t.transactionDate ? [t.transactionDate] : []).sort();
+  const result = { version: "2.0.0", metadata: { bank, currency: analysis.summaries.length === 1 ? analysis.summaries[0].currency : null, format: data.format, statementStart: dates[0] ?? null, statementEnd: dates.at(-1) ?? null }, transactions, ...analysis, rejectedRecords, ignoredLines: data.ignored, warnings };
+  if (options.strictMode && (warnings.length || rejectedRecords.length || transactions.some((t) => t.validation.requiresReview))) throw Error("Statement requires review in strict mode");
+  if (options.maskSensitiveData) {
+    for (const t of transactions) {
+      t.description = mask(t.description);
+      t.originalDescription = mask(t.originalDescription);
+      t.source.originalRecord = mask(t.source.originalRecord);
+      if (t.account) t.account = "********" + t.account.slice(-4);
+      if (t.referenceId) t.referenceId = "********" + t.referenceId.slice(-4);
+      if (t.merchant) t.merchant = mask(t.merchant);
+    }
+    for (const r of rejectedRecords) r.originalRecord = mask(r.originalRecord);
+    for (const r of analysis.recurringPayments) r.merchant = mask(r.merchant);
+    for (const s of analysis.summaries) {
+      const masked = /* @__PURE__ */ Object.create(null);
+      for (const [key, value] of Object.entries(s.expensesByMerchant)) {
+        const k = mask(key);
+        masked[k] = decimalSum(masked[k], value, s.currency);
+      }
+      s.expensesByMerchant = masked;
+    }
+  }
+  return result;
+}
+function decimalSum(a, b, currency) {
+  return decimal(units(a ?? "0") + units(b), precision[currency ?? "INR"] ?? 2);
+}
+// Annotate the CommonJS export names for ESM import in node:
+0 && (module.exports = {
+  isoDate,
+  maxInput,
+  money,
+  parseStatement
+});
