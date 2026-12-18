@@ -11,6 +11,10 @@ export interface Options {
     enableRecurringDetection?: boolean;
     enableAnomalyDetection?: boolean;
     maskSensitiveData?: boolean;
+    fromDate?: string;
+    toDate?: string;
+    largeAmountMultiplier?: number;
+    confidenceWeights?: Partial<Record<"date" | "amount" | "direction" | "description" | "structure" | "balance", number>>;
     minimumConfidence?: number;
     strictMode?: boolean;
     bank?: string;
@@ -18,7 +22,7 @@ export interface Options {
     categoryOverrides?: Record<string, string>;
 }
 export declare function textFields(raw: string): Fields;
-export declare function extract(row: Row, options: Options, defaultCurrency: string | null): {
+export declare function extract(row: Row, options: Options, defaultCurrency: string | null, f: Fields, inferredDate?: string | null): {
     id: string;
     originalDate: string | null;
     transactionDate: string | null;
@@ -60,4 +64,4 @@ export declare function extract(row: Row, options: Options, defaultCurrency: str
 };
 export type Transaction = ReturnType<typeof extract>;
 export declare function keyword(t: Transaction): void;
-export declare function score(t: Transaction, minimum?: number): void;
+export declare function score(t: Transaction, minimum?: number, weights?: Options["confidenceWeights"]): void;

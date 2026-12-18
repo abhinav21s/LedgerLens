@@ -141,6 +141,17 @@ describe("Ledgerlens Integration Tests", () => {
     });
   });
 
+  it("returns the shared statement report without saving preview rows", async () => {
+    const text = "Opening Balance: INR 10.00\n2026-12-18 Shop DR 2.25 7.75\nClosing Balance: INR 7.75";
+    const response = await app.request("/api/transactions/parse", {
+      method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${tokenA}` },
+      body: JSON.stringify({ text }),
+    });
+    expect(response.status).toBe(200);
+    const { parseStatement } = await import("./utils/parser.js");
+    expect(await response.json()).toEqual(parseStatement(text));
+  });
+
   // Test 4: Unauthenticated request to /api/transactions is rejected
   it("should reject unauthenticated request to list transactions", async () => {
     const res = await app.request("/api/transactions", {

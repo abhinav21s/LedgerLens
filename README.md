@@ -4,6 +4,10 @@ LedgerLens is a multi-tenant bank statement parser and transaction ledger web ap
 
 ---
 
+## Standalone parser and reconciliation skill
+
+LedgerLens V2 also runs as an offline TypeScript library or a standalone Node.js CLI. See the [build and CLI guide](packages/parser/README.md), [measured benchmarks](packages/parser/benchmarks.md), and [versioned skill ZIP](dist/ledgerlens-skill-v2.0.0.zip).
+
 ## 🛠️ Stack Overview
 - **Backend:** Hono + TypeScript + Prisma ORM (v7) + PostgreSQL (Supabase)
 - **Frontend:** Next.js 15 (App Router) + Tailwind CSS + shadcn/ui

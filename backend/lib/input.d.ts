@@ -8,8 +8,8 @@ export interface Row {
     error?: string;
 }
 export declare const formats: readonly ["AUTO", "TEXT", "CSV", "TSV", "PIPE", "FIXED", "JSON"];
-export type Format = typeof formats[number];
-export declare function records(input: string, requested: Format): {
+export type Format = (typeof formats)[number];
+export declare function records(input: string, requested: Format, bank?: string): {
     rows: Row[];
     ignored: {
         line: number;
@@ -21,6 +21,11 @@ export declare function records(input: string, requested: Format): {
         line: number;
     }[];
     format: "JSON";
+    period: {
+        start: string | undefined;
+        end: string;
+    };
+    bank: string | undefined;
 } | {
     rows: Row[];
     ignored: {
@@ -33,4 +38,9 @@ export declare function records(input: string, requested: Format): {
         line: number;
     }[];
     format: "TEXT" | "CSV" | "TSV" | "PIPE" | "FIXED";
+    period: {
+        start: string | undefined;
+        end: string;
+    };
+    bank: string | undefined;
 };
