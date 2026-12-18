@@ -10,7 +10,7 @@ export const auth = betterAuth({
   }),
   emailAndPassword: {
     enabled: true,
-  },
+  },  
   session: {
     expiresIn: 604800, // 7 days in seconds
   },
