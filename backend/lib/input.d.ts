@@ -1,3 +1,4 @@
+import { type DateFormat } from "./normalize";
 export type Fields = Record<string, string>;
 export interface Row {
     fields: Fields;
@@ -25,6 +26,11 @@ export declare function records(input: string, requested: Format, bank?: string)
         start: string | undefined;
         end: string;
     };
+    meta: {
+        bank?: string;
+        currency?: string;
+        dateFormat?: DateFormat;
+    };
     bank: string | undefined;
 } | {
     rows: Row[];
@@ -41,6 +47,11 @@ export declare function records(input: string, requested: Format, bank?: string)
     period: {
         start: string | undefined;
         end: string;
+    };
+    meta: {
+        bank?: string;
+        currency?: string;
+        dateFormat?: DateFormat;
     };
     bank: string | undefined;
 };

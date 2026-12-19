@@ -1,5 +1,5 @@
 import { bankAdapter } from "./banks";
-import { datePattern } from "./normalize";
+import { datePattern, type DateFormat } from "./normalize";
 export type Fields = Record<string, string>;
 export interface Row {
   fields: Fields;
@@ -55,8 +55,17 @@ export function records(input: string, requested: Format, bank?: string) {
   const rows: Row[] = [],
     ignored: { line: number; reason: string }[] = [];
   const balances: { kind: string; raw: string; line: number }[] = [];
+  const meta: { bank?: string; currency?: string; dateFormat?: DateFormat } =
+    {};
+  const preamble = lines.slice(0, 100).map((s) => s.trim());
+  const namedBank = preamble
+    .find((s) => /^bank\s*:/i.test(s))
+    ?.split(":")
+    .slice(1)
+    .join(":")
+    .trim();
   const adapter = bankAdapter(
-    bank ?? lines.slice(0, 100).find((s) => bankAdapter(s)) ?? "",
+    bank ?? namedBank ?? lines.slice(0, 100).find((s) => bankAdapter(s)) ?? "",
   );
   const aliases = new Map(
     Object.entries(adapter ?? {})
@@ -167,7 +176,15 @@ export function records(input: string, requested: Format, bank?: string) {
         error,
       });
     }
-    return { rows, ignored, balances, format, period, bank: adapter?.name };
+    return {
+      rows,
+      ignored,
+      balances,
+      format,
+      period,
+      meta,
+      bank: adapter?.name ?? meta.bank,
+    };
   }
   const delimiter = format === "CSV" ? "," : format === "TSV" ? "\t" : "|";
   let headers: string[] = [],
@@ -178,8 +195,30 @@ export function records(input: string, requested: Format, bank?: string) {
       original = lines[i],
       s = original.trim();
     if (!s) continue;
+    const label = s.match(/^(Bank|Currency|Date Format)\s*:\s*(.+)$/i);
+    if (label) {
+      const value = label[2].trim();
+      if (label[1].toLowerCase() === "bank") meta.bank = value;
+      else if (
+        label[1].toLowerCase() === "currency" &&
+        /^[A-Z]{3}$/i.test(value)
+      )
+        meta.currency = value.toUpperCase();
+      else if (label[1].toLowerCase() === "date format") {
+        const fmt = value
+          .toUpperCase()
+          .replace(/[^DMY]/g, "")
+          .replace(/(.)\1+/g, "$1");
+        if (!["DMY", "MDY", "YMD"].includes(fmt))
+          throw Error("Unsupported date format header");
+        meta.dateFormat = fmt as DateFormat;
+      } else throw Error("Invalid currency header");
+      ignored.push({ line: start, reason: "Statement metadata" });
+      pending = undefined;
+      continue;
+    }
     if (
-      /^(?:end of (?:the )?statement|statement (?:continues|continued)|continued on next page)$/i.test(
+      /^(?:end of (?:the )?statement|\**\s*end of page \d+\s*\**|this is a computer[- ]generated statement\.?|statement (?:continues|continued)|continued on next page)$/i.test(
         s,
       )
     ) {
@@ -217,6 +256,10 @@ export function records(input: string, requested: Format, bank?: string) {
         !datePattern.test(s) &&
         !/^\d{1,2}[/-]\d{1,2}\b/.test(s) &&
         pending &&
+        datePattern.test(pending.raw) &&
+        (pending.raw.match(datePattern)?.[0] !== pending.raw.trim() ||
+          /^\s/.test(original) ||
+          /\d/.test(s)) &&
         (/^\s/.test(original) || !/\d[.,]\d{2}\b/.test(pending.raw)) &&
         !/^\d/.test(s)
       ) {
@@ -243,6 +286,37 @@ export function records(input: string, requested: Format, bank?: string) {
         offsets = parts.map((p) => p.index!);
       cells = offsets.map((n, j) => original.slice(n, offsets[j + 1]).trim());
       if (!cells[0] && pending && cells.length) {
+        // A wrapped posting's figures may straddle nominal character boundaries.
+        // Assign whole monetary tokens using the nearest financial column start.
+        if (
+          parts.length &&
+          parts.every((p) => /^[-+(]?[\d,.]+[)-]?$/.test(p[0]))
+        ) {
+          const mapped = cells.map(() => "");
+          for (const part of parts) {
+            const choices = headers
+              .map((key, j) => ({
+                key,
+                j,
+                distance: Math.abs(offsets[j] - part.index!),
+              }))
+              .filter((v) =>
+                ["debit", "credit", "amount", "balance"].includes(v.key),
+              )
+              .sort((a, b) => a.distance - b.distance);
+            const first = choices[0];
+            if (
+              !first ||
+              first.distance === choices[1]?.distance ||
+              mapped[first.j]
+            ) {
+              pending.error = "Ambiguous monetary column alignment";
+              break;
+            }
+            mapped[first.j] = part[0];
+          }
+          cells = mapped;
+        }
         for (const [j, v] of cells.entries())
           if (v && headers[j])
             pending.fields[headers[j]] = [pending.fields[headers[j]], v]
@@ -297,6 +371,24 @@ export function records(input: string, requested: Format, bank?: string) {
       error = "Missing header or unexpected column count";
     if (headers.some((h, j) => h && headers.indexOf(h) !== j))
       error = "Ambiguous duplicate column mapping";
+    const marker = fields.description?.match(/^(opening|closing) balance$/i);
+    if (
+      !error &&
+      marker &&
+      fields.balance &&
+      !fields.amount &&
+      !fields.debit &&
+      !fields.credit
+    ) {
+      balances.push({
+        kind: marker[1].toLowerCase(),
+        raw: fields.balance,
+        line: start,
+      });
+      ignored.push({ line: start, reason: "Statement balance" });
+      pending = undefined;
+      continue;
+    }
     pending = {
       fields,
       raw,
@@ -307,5 +399,13 @@ export function records(input: string, requested: Format, bank?: string) {
     };
     rows.push(pending);
   }
-  return { rows, ignored, balances, format, period, bank: adapter?.name };
+  return {
+    rows,
+    ignored,
+    balances,
+    format,
+    period,
+    meta,
+    bank: adapter?.name ?? meta.bank,
+  };
 }

@@ -1,5 +1,7 @@
 # Supported formats
 
+Standalone Bank:, Currency: and Date Format: headers are recognized. A clear date in the statement period or transactions can establish date order. If dates remain ambiguous, supply --date-format DMY or MDY.
+
 Supply UTF-8 text, a JSON array or an object with a transactions array, labelled CSV, TSV, pipe-separated records, or fixed-width text with aligned headings. Spreadsheet, PDF and OCR text must already have been extracted. Native PDF, images, Excel, OFX, QIF and MT940 require prior conversion.
 
 Columns include date, value date, description or narration, debit, credit, amount, type, currency, balance and reference. Use strings for precise JSON amounts and identifiers. For headerless delimited input, add column names. Supply one account per statement. Repeated column headers and page numbers are recognized. Bank headings identify institutions only. Real-world bank layout coverage depends on the columns.

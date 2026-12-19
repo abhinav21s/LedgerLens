@@ -1,5 +1,12 @@
 import { formats, records } from "./input";
-import { currencyOf, isoDate, mask, money, precision } from "./normalize";
+import {
+  currencyOf,
+  datePattern,
+  isoDate,
+  mask,
+  money,
+  precision,
+} from "./normalize";
 import { extract, Options, textFields } from "./transaction";
 import { analyze } from "./analysis";
 export type { Options as ParserOptions, Transaction } from "./transaction";
@@ -114,6 +121,44 @@ export function parseStatement(input: string, options: Options = {}) {
   if (/\0/.test(input) || /^(?:%PDF-|PK\x03\x04|<OFX>)/i.test(input))
     throw Error("Unsupported binary or statement format");
   const data = records(input, options.inputFormat ?? "AUTO", options.bank);
+  if (
+    !options.currency &&
+    data.meta.currency &&
+    Object.hasOwn(precision, data.meta.currency)
+  )
+    options = { ...options, currency: data.meta.currency };
+  if (!options.dateFormat || options.dateFormat === "AUTO") {
+    const hints = new Set<"DMY" | "MDY">();
+    const observe = (date?: string) => {
+      if (
+        !date ||
+        !/^\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}$/.test(date) ||
+        !isoDate(date)
+      )
+        return;
+      const [a, b] = date.split(/[-/.]/).map(Number);
+      if (a > 12) hints.add("DMY");
+      else if (b > 12) hints.add("MDY");
+    };
+    observe(data.period.start);
+    observe(data.period.end);
+    for (const row of data.rows)
+      observe(
+        row.fields.date ??
+          (row.strategy === "TEXT"
+            ? row.raw.match(datePattern)?.[0]
+            : undefined),
+      );
+    options = {
+      ...options,
+      dateFormat:
+        data.meta.dateFormat ??
+        (hints.size === 1 ? [...hints][0] : undefined) ??
+        (data.bank === "State Bank of India" && data.format === "FIXED"
+          ? "DMY"
+          : "AUTO"),
+    };
+  }
   const rejectedRecords: {
     lineStart: number;
     lineEnd: number;
@@ -128,7 +173,10 @@ export function parseStatement(input: string, options: Options = {}) {
     data.balances.map((b) => currencyOf(b.raw)).filter(Boolean),
   );
   const currency =
-    options.currency ?? (codes.size === 1 ? [...codes][0] : null) ?? null;
+    options.currency ??
+    data.meta.currency ??
+    (codes.size === 1 ? [...codes][0] : null) ??
+    null;
   const bounds = new Map<string, { opening?: string; closing?: string }>();
   const bank = data.bank ?? null;
   const periodStart = isoDate(data.period.start, options.dateFormat),

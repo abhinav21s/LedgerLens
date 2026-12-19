@@ -235,8 +235,11 @@ function records(input, requested, bank) {
   const lines = input.normalize("NFKC").replace(/\r\n?/g, "\n").split("\n");
   const rows = [], ignored = [];
   const balances = [];
+  const meta = {};
+  const preamble = lines.slice(0, 100).map((s) => s.trim());
+  const namedBank = preamble.find((s) => /^bank\s*:/i.test(s))?.split(":").slice(1).join(":").trim();
   const adapter = bankAdapter(
-    bank ?? lines.slice(0, 100).find((s) => bankAdapter(s)) ?? ""
+    bank ?? namedBank ?? lines.slice(0, 100).find((s) => bankAdapter(s)) ?? ""
   );
   const aliases = new Map(
     Object.entries(adapter ?? {}).filter(([key]) => key !== "name").map(([key, name]) => [name.toLowerCase(), key])
@@ -309,14 +312,38 @@ function records(input, requested, bank) {
         error
       });
     }
-    return { rows, ignored, balances, format, period, bank: adapter?.name };
+    return {
+      rows,
+      ignored,
+      balances,
+      format,
+      period,
+      meta,
+      bank: adapter?.name ?? meta.bank
+    };
   }
   const delimiter = format === "CSV" ? "," : format === "TSV" ? "	" : "|";
   let headers = [], offsets = [], pending;
   for (let i = 0; i < lines.length; i++) {
     const start = i + 1, original = lines[i], s = original.trim();
     if (!s) continue;
-    if (/^(?:end of (?:the )?statement|statement (?:continues|continued)|continued on next page)$/i.test(
+    const label = s.match(/^(Bank|Currency|Date Format)\s*:\s*(.+)$/i);
+    if (label) {
+      const value = label[2].trim();
+      if (label[1].toLowerCase() === "bank") meta.bank = value;
+      else if (label[1].toLowerCase() === "currency" && /^[A-Z]{3}$/i.test(value))
+        meta.currency = value.toUpperCase();
+      else if (label[1].toLowerCase() === "date format") {
+        const fmt = value.toUpperCase().replace(/[^DMY]/g, "").replace(/(.)\1+/g, "$1");
+        if (!["DMY", "MDY", "YMD"].includes(fmt))
+          throw Error("Unsupported date format header");
+        meta.dateFormat = fmt;
+      } else throw Error("Invalid currency header");
+      ignored.push({ line: start, reason: "Statement metadata" });
+      pending = void 0;
+      continue;
+    }
+    if (/^(?:end of (?:the )?statement|\**\s*end of page \d+\s*\**|this is a computer[- ]generated statement\.?|statement (?:continues|continued)|continued on next page)$/i.test(
       s
     )) {
       ignored.push({ line: start, reason: "Page footer" });
@@ -347,7 +374,7 @@ function records(input, requested, bank) {
         ignored.push({ line: start, reason: "Column header" });
         continue;
       }
-      if (!datePattern.test(s) && !/^\d{1,2}[/-]\d{1,2}\b/.test(s) && pending && (/^\s/.test(original) || !/\d[.,]\d{2}\b/.test(pending.raw)) && !/^\d/.test(s)) {
+      if (!datePattern.test(s) && !/^\d{1,2}[/-]\d{1,2}\b/.test(s) && pending && datePattern.test(pending.raw) && (pending.raw.match(datePattern)?.[0] !== pending.raw.trim() || /^\s/.test(original) || /\d/.test(s)) && (/^\s/.test(original) || !/\d[.,]\d{2}\b/.test(pending.raw)) && !/^\d/.test(s)) {
         pending.raw += " " + s;
         pending.lineEnd = start;
         continue;
@@ -369,6 +396,25 @@ function records(input, requested, bank) {
         offsets = parts.map((p) => p.index);
       cells = offsets.map((n, j) => original.slice(n, offsets[j + 1]).trim());
       if (!cells[0] && pending && cells.length) {
+        if (parts.length && parts.every((p) => /^[-+(]?[\d,.]+[)-]?$/.test(p[0]))) {
+          const mapped = cells.map(() => "");
+          for (const part of parts) {
+            const choices = headers.map((key, j) => ({
+              key,
+              j,
+              distance: Math.abs(offsets[j] - part.index)
+            })).filter(
+              (v) => ["debit", "credit", "amount", "balance"].includes(v.key)
+            ).sort((a, b) => a.distance - b.distance);
+            const first = choices[0];
+            if (!first || first.distance === choices[1]?.distance || mapped[first.j]) {
+              pending.error = "Ambiguous monetary column alignment";
+              break;
+            }
+            mapped[first.j] = part[0];
+          }
+          cells = mapped;
+        }
         for (const [j, v] of cells.entries())
           if (v && headers[j])
             pending.fields[headers[j]] = [pending.fields[headers[j]], v].filter(Boolean).join(" ");
@@ -416,6 +462,17 @@ function records(input, requested, bank) {
       error = "Missing header or unexpected column count";
     if (headers.some((h, j) => h && headers.indexOf(h) !== j))
       error = "Ambiguous duplicate column mapping";
+    const marker = fields.description?.match(/^(opening|closing) balance$/i);
+    if (!error && marker && fields.balance && !fields.amount && !fields.debit && !fields.credit) {
+      balances.push({
+        kind: marker[1].toLowerCase(),
+        raw: fields.balance,
+        line: start
+      });
+      ignored.push({ line: start, reason: "Statement balance" });
+      pending = void 0;
+      continue;
+    }
     pending = {
       fields,
       raw,
@@ -426,7 +483,15 @@ function records(input, requested, bank) {
     };
     rows.push(pending);
   }
-  return { rows, ignored, balances, format, period, bank: adapter?.name };
+  return {
+    rows,
+    ignored,
+    balances,
+    format,
+    period,
+    meta,
+    bank: adapter?.name ?? meta.bank
+  };
 }
 
 // packages/parser/src/transaction.ts
@@ -789,16 +854,16 @@ function analyze(transactions, bounds, incomplete, options) {
         t.amount,
         t.type
       ]);
-      if (options.detectDuplicates !== false && amount !== null && t.transactionDate) {
+      if (options.detectDuplicates !== false && amount !== null && (t.transactionDate || t.referenceId && t.originalDate)) {
         const fingerprint = JSON.stringify([
           key,
           t.referenceId,
-          t.transactionDate,
+          t.transactionDate ?? t.originalDate,
           t.balance,
           t.originalDescription
         ]);
         const prior = exact.get(fingerprint), other = recent.get(key);
-        const nearby = other && Math.abs(
+        const nearby = other && t.transactionDate && other.transactionDate && !(other.referenceId && t.referenceId && other.referenceId !== t.referenceId) && Math.abs(
           Date.parse(t.transactionDate) - Date.parse(other.transactionDate)
         ) <= 3 * 864e5;
         if (prior || nearby) {
@@ -1014,12 +1079,34 @@ function parseStatement(input, options = {}) {
   if (/\0/.test(input) || /^(?:%PDF-|PK\x03\x04|<OFX>)/i.test(input))
     throw Error("Unsupported binary or statement format");
   const data = records(input, options.inputFormat ?? "AUTO", options.bank);
+  if (!options.currency && data.meta.currency && Object.hasOwn(precision, data.meta.currency))
+    options = { ...options, currency: data.meta.currency };
+  if (!options.dateFormat || options.dateFormat === "AUTO") {
+    const hints = /* @__PURE__ */ new Set();
+    const observe = (date) => {
+      if (!date || !/^\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}$/.test(date) || !isoDate(date))
+        return;
+      const [a, b] = date.split(/[-/.]/).map(Number);
+      if (a > 12) hints.add("DMY");
+      else if (b > 12) hints.add("MDY");
+    };
+    observe(data.period.start);
+    observe(data.period.end);
+    for (const row of data.rows)
+      observe(
+        row.fields.date ?? (row.strategy === "TEXT" ? row.raw.match(datePattern)?.[0] : void 0)
+      );
+    options = {
+      ...options,
+      dateFormat: data.meta.dateFormat ?? (hints.size === 1 ? [...hints][0] : void 0) ?? (data.bank === "State Bank of India" && data.format === "FIXED" ? "DMY" : "AUTO")
+    };
+  }
   const rejectedRecords = [];
   const warnings = [], transactions = [];
   const codes = new Set(
     data.balances.map((b) => currencyOf(b.raw)).filter(Boolean)
   );
-  const currency = options.currency ?? (codes.size === 1 ? [...codes][0] : null) ?? null;
+  const currency = options.currency ?? data.meta.currency ?? (codes.size === 1 ? [...codes][0] : null) ?? null;
   const bounds = /* @__PURE__ */ new Map();
   const bank = data.bank ?? null;
   const periodStart = isoDate(data.period.start, options.dateFormat), periodEnd = isoDate(data.period.end, options.dateFormat);

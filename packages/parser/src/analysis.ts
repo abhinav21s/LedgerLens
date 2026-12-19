@@ -126,12 +126,12 @@ export function analyze(
       if (
         options.detectDuplicates !== false &&
         amount !== null &&
-        t.transactionDate
+        (t.transactionDate || (t.referenceId && t.originalDate))
       ) {
         const fingerprint = JSON.stringify([
           key,
           t.referenceId,
-          t.transactionDate,
+          t.transactionDate ?? t.originalDate,
           t.balance,
           t.originalDescription,
         ]);
@@ -139,6 +139,13 @@ export function analyze(
           other = recent.get(key);
         const nearby =
           other &&
+          t.transactionDate &&
+          other.transactionDate &&
+          !(
+            other.referenceId &&
+            t.referenceId &&
+            other.referenceId !== t.referenceId
+          ) &&
           Math.abs(
             Date.parse(t.transactionDate) - Date.parse(other.transactionDate!),
           ) <=
